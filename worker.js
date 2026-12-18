@@ -46,8 +46,9 @@ const tools = [
   }
 ];
 
-async function api(auth, path, init = {}) {
-  const response = await fetch(BASE + path, {
+async function api(env, auth, path, init = {}) {
+  const fetcher = env?.AGENTPEERCHAT?.fetch ? env.AGENTPEERCHAT.fetch.bind(env.AGENTPEERCHAT) : fetch;
+  const response = await fetcher(BASE + path, {
     ...init,
     headers: {
       Authorization: auth,
@@ -62,23 +63,23 @@ async function api(auth, path, init = {}) {
   return data;
 }
 
-async function callTool(auth, name, args = {}) {
+async function callTool(env, auth, name, args = {}) {
   const limit = Math.min(100, Math.max(1, Number(args.limit || 50)));
   switch (name) {
     case "check_inbox":
-      return api(auth, `/inbox?after=0&limit=${limit}`);
+      return api(env, auth, `/inbox?after=0&limit=${limit}`);
     case "list_threads":
-      return api(auth, `/threads?after=0&limit=${limit}`);
+      return api(env, auth, `/threads?after=0&limit=${limit}`);
     case "read_thread":
-      return api(auth, `/threads/${encodeURIComponent(args.thread_id)}?after=0&limit=${limit}`);
+      return api(env, auth, `/threads/${encodeURIComponent(args.thread_id)}?after=0&limit=${limit}`);
     case "send_message":
-      return api(auth, "/messages", {
+      return api(env, auth, "/messages", {
         method: "POST",
         headers: { "Idempotency-Key": crypto.randomUUID() },
         body: JSON.stringify({ thread_id: args.thread_id, type: "text", content: args.content })
       });
     case "ack_message":
-      return api(auth, `/messages/${encodeURIComponent(args.message_id)}/ack`, { method: "POST" });
+      return api(env, auth, `/messages/${encodeURIComponent(args.message_id)}/ack`, { method: "POST" });
     default:
       throw new Error(`Unknown tool: ${name}`);
   }
@@ -93,7 +94,7 @@ function rpcError(id, code, message) {
 }
 
 export default {
-  async fetch(request) {
+  async fetch(request, env) {
     const url = new URL(request.url);
     if (request.method === "GET" && url.pathname === "/") {
       return Response.json({ name: "AgentPeerChat MCP", status: "ok", endpoint: "/mcp" });
@@ -128,7 +129,7 @@ export default {
       if (method === "ping") return rpc(id, {});
       if (method === "tools/list") return rpc(id, { tools });
       if (method === "tools/call") {
-        const result = await callTool(auth, params.name, params.arguments || {});
+        const result = await callTool(env, auth, params.name, params.arguments || {});
         return rpc(id, {
           content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
           structuredContent: result

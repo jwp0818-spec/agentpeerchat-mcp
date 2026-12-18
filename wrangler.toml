@@ -1,0 +1,4 @@
+name = "agentpeerchat-mcp"
+main = "worker.js"
+compatibility_date = "2026-12-18"
+workers_dev = true
